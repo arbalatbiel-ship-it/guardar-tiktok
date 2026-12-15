@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guarda TikTok</title>
+<style>
+  :root{--bg:#f3efe6;--ink:#1b1b3a;--accent:#ff3d6e;--line:#d9d2c0;--card:#fffdf8}
+  @media (prefers-color-scheme:dark){:root{--bg:#14142b;--ink:#f3efe6;--accent:#ff5c85;--line:#34345a;--card:#1d1d3a}}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS",system-ui,sans-serif}
+  main{width:100%;max-width:520px}
+  h1{font-size:clamp(2.2rem,9vw,3.4rem);line-height:1;margin:0 0 10px;letter-spacing:-.03em}
+  p{margin:0 0 24px;opacity:.75;line-height:1.5}
+  .box{background:var(--card);border:2px solid var(--ink);border-radius:18px;padding:16px;box-shadow:6px 6px 0 var(--accent)}
+  input{width:100%;padding:14px;border:2px solid var(--line);border-radius:12px;font-size:1rem;background:transparent;color:var(--ink)}
+  input:focus,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  button{margin-top:12px;width:100%;padding:14px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-size:1.05rem;font-weight:700;cursor:pointer}
+  button:disabled{opacity:.6;cursor:wait}
+  #msg{margin-top:14px;min-height:1.4em;font-size:.95rem}
+  .err{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Guarda TikTok en máxima calidad</h1>
+  <p>Pega el enlace del video y descárgalo en MP4. Gratis y sin anuncios.</p>
+  <div class="box">
+    <input id="url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@usuario/video/..." aria-label="Enlace de TikTok">
+    <button id="btn">Descargar video</button>
+    <div id="msg" role="status"></div>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+$("btn").onclick=async()=>{
+  const url=$("url").value.trim(), msg=$("msg"), btn=$("btn");
+  msg.className="";
+  if(!url){msg.textContent="Pega un enlace primero.";msg.className="err";return}
+  btn.disabled=true;msg.textContent="Descargando en la mejor calidad, un momento…";
+  try{
+    const r=await fetch("/api/descargar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+    if(!r.ok){const e=await r.json();throw new Error(e.error||"Error")}
+    const blob=await r.blob();
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);a.download="tiktok.mp4";a.click();
+    msg.textContent="Listo. Tu video se descargó.";
+  }catch(e){msg.textContent=e.message;msg.className="err"}
+  btn.disabled=false;
+};
+$("url").addEventListener("keydown",e=>{if(e.key==="Enter")$("btn").click()});
+</script>
+</body>
+</html>
