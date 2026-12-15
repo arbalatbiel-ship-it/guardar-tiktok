@@ -1,0 +1,114 @@
+name: Build IPA
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Crear proyecto
+        run: |
+          mkdir -p Sources
+          cat > Sources/App.swift <<'EOF'
+          import SwiftUI
+          import WebKit
+          import UIKit
+
+          @main
+          struct GuardaApp: App {
+              var body: some Scene {
+                  WindowGroup { WebView() }
+              }
+          }
+
+          struct WebView: UIViewRepresentable {
+              func makeCoordinator() -> Coord { Coord() }
+              func makeUIView(context: Context) -> WKWebView {
+                  let w = WKWebView(frame: .zero)
+                  w.navigationDelegate = context.coordinator
+                  w.load(URLRequest(url: URL(string: "https://guardar-tiktok.onrender.com")!))
+                  return w
+              }
+              func updateUIView(_ uiView: WKWebView, context: Context) {}
+          }
+
+          class Coord: NSObject, WKNavigationDelegate, WKDownloadDelegate {
+              var dest: URL?
+
+              func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction,
+                           decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                  decisionHandler(a.shouldPerformDownload ? .download : .allow)
+              }
+              func webView(_ w: WKWebView, decidePolicyFor r: WKNavigationResponse,
+                           decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+                  decisionHandler(r.canShowMIMEType ? .allow : .download)
+              }
+              func webView(_ w: WKWebView, navigationAction: WKNavigationAction, didBecome d: WKDownload) {
+                  d.delegate = self
+              }
+              func webView(_ w: WKWebView, navigationResponse: WKNavigationResponse, didBecome d: WKDownload) {
+                  d.delegate = self
+              }
+              func download(_ d: WKDownload, decideDestinationUsing r: URLResponse,
+                            suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+                  let u = FileManager.default.temporaryDirectory.appendingPathComponent(suggestedFilename)
+                  try? FileManager.default.removeItem(at: u)
+                  dest = u
+                  completionHandler(u)
+              }
+              func downloadDidFinish(_ d: WKDownload) {
+                  guard let u = dest else { return }
+                  DispatchQueue.main.async {
+                      let vc = UIActivityViewController(activityItems: [u], applicationActivities: nil)
+                      let root = UIApplication.shared.connectedScenes
+                          .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+                      vc.popoverPresentationController?.sourceView = root?.view
+                      root?.present(vc, animated: true)
+                  }
+              }
+          }
+          EOF
+          cat > project.yml <<'EOF'
+          name: GuardaTikTok
+          options:
+            bundleIdPrefix: com.guardatiktok
+            deploymentTarget:
+              iOS: "15.0"
+          targets:
+            GuardaTikTok:
+              type: application
+              platform: iOS
+              sources: [Sources]
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.guardatiktok.app
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_CFBundleDisplayName: Guarda TikTok
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                  MARKETING_VERSION: "1.0"
+                  CURRENT_PROJECT_VERSION: "1"
+          EOF
+
+      - name: Generar proyecto Xcode
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compilar sin firmar
+        run: |
+          xcodebuild -project GuardaTikTok.xcodeproj -scheme GuardaTikTok \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+
+      - name: Crear IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/GuardaTikTok.app Payload/
+          zip -r GuardaTikTok.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GuardaTikTok-ipa
+          path: GuardaTikTok.ipa
